@@ -79,8 +79,8 @@ ledger.py:1:1  GW001 variable 'count' has no type annotation (it is reassigned o
 ```
 
 Constants, UPPER_CASE names at module or class level, are never exempt from GW001 or GW004, because they need
-`Final[T]`. A bare `Final` is exempt in GW011 when its value is obvious, in any scope: `MAX: Final = 3` passes,
-and `LIMIT: Final = load()` is GW011.
+`Final[T]`, unless [`require-final`](#constants-without-final) is off. A bare `Final` is exempt in GW011 when its
+value is obvious, in any scope: `MAX: Final = 3` passes, and `LIMIT: Final = load()` is GW011.
 
 An obvious assignment in a class body passes when no other binding of the name is in the body, and no method
 assigns it through its receiver, `self.count = ...` or `cls.count = ...`. Such an assignment declares its
@@ -91,6 +91,22 @@ When a method does assign an obvious class-body name, a constant included, throu
 is on the class-body line, with the line of the assignment, and the method's plain assignment is not reported
 again. An annotated assignment through the receiver, such as `self.count: int = 1`, is still GW004 on its own
 line.
+
+## Constants without Final
+
+By default a constant needs `Final`, in both modes. Set `require-final` to `false` to turn that off:
+
+```toml
+[tool.gawain]
+require-final = false
+```
+
+An UPPER_CASE name then follows the rules of any other name in its scope. GW010 is never reported, and in obvious
+mode `PORT = 8080` passes. A constant whose value is not obvious still needs an annotation, and so does every
+constant in strict mode, but any annotation will do. GW011 does not change, so a bare `Final` that you write is
+judged as before.
+
+With the setting off, a `gawain: ignore[GW010]` comment silences nothing, so it is reported as GW901.
 
 ## Exemptions
 

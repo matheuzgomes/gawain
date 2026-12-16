@@ -19,7 +19,7 @@ use ruff_python_parser::{ParseError, Parsed, parse_unchecked_source};
 use ruff_source_file::{LineIndex, SourceCode};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
-use crate::config::Mode;
+use crate::config::{Mode, Rules};
 use crate::diagnostics::{Code, Diagnostic};
 use crate::modules::{self, ModuleScope};
 use crate::suppression;
@@ -29,11 +29,11 @@ use visitor::ExemptAttributes;
 
 /// Checks one module held in memory, as `check_files` checks a file. Only this module is indexed, so bases that
 /// live in other files count as external.
-pub fn check_source(path: &Path, source: &str, mode: Mode) -> Vec<Diagnostic> {
+pub fn check_source(path: &Path, source: &str, rules: impl Into<Rules>) -> Vec<Diagnostic> {
     check_loaded(
         vec![LoadedFile::load(path, source.to_owned())],
         Vec::new(),
-        mode,
+        rules.into(),
     )
 }
 
@@ -43,10 +43,10 @@ pub fn check_source(path: &Path, source: &str, mode: Mode) -> Vec<Diagnostic> {
 fn check_one(
     file: Result<LoadedFile, Vec<Diagnostic>>,
     index: &ClassIndex,
-    mode: Mode,
+    rules: Rules,
 ) -> Vec<Diagnostic> {
     let mut found = match file {
-        Ok(file) => file.check(index, mode),
+        Ok(file) => file.check(index, rules),
         Err(invalid) => invalid,
     };
     found.sort();
@@ -68,30 +68,34 @@ pub const STACK_SIZE: usize = 256 * 1024 * 1024;
 pub fn check_files(
     files: &[PathBuf],
     walk_errors: Vec<Diagnostic>,
-    mode: Mode,
+    rules: impl Into<Rules>,
 ) -> Result<Vec<Diagnostic>, ThreadPoolBuildError> {
+    let rules = rules.into();
     let pool = ThreadPoolBuilder::new().stack_size(STACK_SIZE).build()?;
     Ok(pool.install(|| {
         let loaded = files
             .par_iter()
             .map(|path| LoadedFile::read(path))
             .collect();
-        check_loaded(loaded, walk_errors, mode)
+        check_loaded(loaded, walk_errors, rules)
     }))
 }
 
 fn check_loaded(
     mut loaded: Vec<Result<LoadedFile, Vec<Diagnostic>>>,
     walk_errors: Vec<Diagnostic>,
-    mode: Mode,
+    rules: Rules,
 ) -> Vec<Diagnostic> {
-    if mode == Mode::Obvious {
-        declare_exempt_attributes(&mut loaded);
+    if rules.mode == Mode::Obvious {
+        declare_exempt_attributes(&mut loaded, rules);
     }
-    let index = ClassIndex::build(loaded.iter().filter_map(|file| file.as_ref().ok()), mode);
+    let index = ClassIndex::build(
+        loaded.iter().filter_map(|file| file.as_ref().ok()),
+        rules.mode,
+    );
     let per_file: Vec<Vec<Diagnostic>> = loaded
         .into_par_iter()
-        .map(|file| check_one(file, &index, mode))
+        .map(|file| check_one(file, &index, rules))
         .collect();
     let mut diagnostics = walk_errors;
     diagnostics.reserve(per_file.iter().map(Vec::len).sum());
@@ -104,7 +108,7 @@ fn check_loaded(
 /// for the classes that inherit it. Whether an assignment is exempt depends on the class index, and the index
 /// holds the declarations. So the index is built first, each file says which of its classes exempt names,
 /// and the names are added before the index is built for good.
-fn declare_exempt_attributes(loaded: &mut [Result<LoadedFile, Vec<Diagnostic>>]) {
+fn declare_exempt_attributes(loaded: &mut [Result<LoadedFile, Vec<Diagnostic>>], rules: Rules) {
     let index = ClassIndex::build(
         loaded.iter().filter_map(|file| file.as_ref().ok()),
         Mode::Obvious,
@@ -113,7 +117,7 @@ fn declare_exempt_attributes(loaded: &mut [Result<LoadedFile, Vec<Diagnostic>>])
         .par_iter()
         .map(|file| {
             file.as_ref()
-                .map_or_else(|_| Vec::new(), |file| file.exempt_attributes(&index))
+                .map_or_else(|_| Vec::new(), |file| file.exempt_attributes(&index, rules))
         })
         .collect();
     for (file, exempt) in loaded.iter_mut().zip(exempt) {
@@ -169,10 +173,10 @@ impl LoadedFile {
         })
     }
 
-    fn check(&self, index: &ClassIndex, mode: Mode) -> Vec<Diagnostic> {
+    fn check(&self, index: &ClassIndex, rules: Rules) -> Vec<Diagnostic> {
         self.with_tree(|parsed, code| {
             let mut diagnostics =
-                visitor::check_module(&self.path, parsed.syntax(), code, index, mode).diagnostics;
+                visitor::check_module(&self.path, parsed.syntax(), code, index, rules).diagnostics;
             let typing = TypingNames::new(&self.scope);
             diagnostics.extend(any_check::check_module(
                 &self.path,
@@ -186,9 +190,9 @@ impl LoadedFile {
         })
     }
 
-    fn exempt_attributes(&self, index: &ClassIndex) -> Vec<ExemptAttributes> {
+    fn exempt_attributes(&self, index: &ClassIndex, rules: Rules) -> Vec<ExemptAttributes> {
         self.with_tree(|parsed, code| {
-            visitor::check_module(&self.path, parsed.syntax(), code, index, Mode::Obvious).exempt
+            visitor::check_module(&self.path, parsed.syntax(), code, index, rules).exempt
         })
     }
 

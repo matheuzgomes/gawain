@@ -69,6 +69,7 @@ const CLAIMS: &[Claim] = &[
     alone("counter = Counter()", "GW001", "GW001"),
     alone("url = URL(\"x\")", "GW001", "GW001"),
     alone("moment = datetime(2020, 1, 1)", "GW001", "GW001"),
+    alone("PORT = 8080", "GW001", "GW001"),
     alone("MAX = 3", "GW001", "GW001"),
     alone("MAX: Final = 3", "pass", "GW011"),
     alone("NAME: Final = \"ada\"", "pass", "GW011"),
@@ -114,6 +115,7 @@ const CLAIMS: &[Claim] = &[
 const NOT_PRESENCE: &[(&str, &str)] = &[
     ("checker = \"pyrefly\"", "a [tool.gawain] setting"),
     ("checker = \"ty\"", "a [tool.gawain] setting"),
+    ("require-final = false", "a [tool.gawain] setting"),
     ("+=", "names the operator"),
     (
         "pyrefly check --output-format json --summary=none --min-severity warn -- FILES",

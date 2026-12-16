@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use gawain::check::{self, CheckRun};
-use gawain::config::{Mode, TypeChecker};
+use gawain::config::{Mode, Rules, TypeChecker};
 use gawain::presence;
 use gawain::{config, discovery, report};
 
@@ -114,10 +114,13 @@ fn check(args: CheckArgs) -> Result<bool, String> {
 
     ensure_paths_exist(&paths)?;
     let config = config::load().map_err(|error| format!("gawain: {error}"))?;
-    let mode = mode.unwrap_or(config.mode);
+    let rules = Rules {
+        mode: mode.unwrap_or(config.mode),
+        require_final: config.require_final,
+    };
     let checker = (!no_types).then(|| checker.unwrap_or(config.checker));
     let found = discover(&paths, &config.exclude);
-    let run = check::run(found, mode, checker).map_err(|error| error.to_string())?;
+    let run = check::run(found, rules, checker).map_err(|error| error.to_string())?;
     write_report(&run, format)?;
     Ok(run.passed())
 }

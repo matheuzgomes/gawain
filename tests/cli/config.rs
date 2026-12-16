@@ -1,6 +1,20 @@
 use std::fs;
+use std::process::Output;
 
 use crate::common::*;
+
+fn check_project(name: &str, config: &str, source: &str, args: &[&str]) -> Output {
+    let dir = temp_dir_with(
+        name,
+        &[
+            ("pyproject.toml", config.as_bytes()),
+            ("case.py", source.as_bytes()),
+        ],
+    );
+    let output = check_case_in(&dir, args);
+    fs::remove_dir_all(&dir).expect("temp directory is removable");
+    output
+}
 
 #[test]
 fn check_without_paths_is_a_usage_error() {
@@ -239,4 +253,65 @@ fn unknown_mode_is_a_usage_error_in_the_flag_and_in_the_config() {
     let stderr = String::from_utf8_lossy(&config.stderr);
     assert!(stderr.contains("pyproject.toml"), "stderr was: {stderr}");
     assert!(stderr.contains("fancy"), "stderr was: {stderr}");
+}
+
+#[test]
+fn require_final_false_in_the_config_accepts_a_plain_constant() {
+    let output = check_project(
+        "require-final-off",
+        "[tool.gawain]\nrequire-final = false\n",
+        "PORT = 8080\n",
+        &[],
+    );
+
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn constant_without_final_is_reported_when_require_final_is_not_set() {
+    let output = check_project("require-final-default", "", "PORT = 8080\n", &[]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("GW001"), "stdout was: {stdout}");
+}
+
+#[test]
+fn require_final_false_accepts_an_annotated_constant() {
+    let output = check_project(
+        "require-final-annotated",
+        "[tool.gawain]\nrequire-final = false\n",
+        "PORT: int = 8080\n",
+        &[],
+    );
+
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn require_final_false_still_applies_strict_mode_to_a_plain_constant() {
+    let output = check_project(
+        "require-final-strict",
+        "[tool.gawain]\nrequire-final = false\n",
+        "PORT = 8080\n",
+        &["--mode", "strict"],
+    );
+
+    assert_eq!(output.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("GW001"), "stdout was: {stdout}");
+}
+
+#[test]
+fn require_final_that_is_not_a_boolean_is_a_usage_error() {
+    let output = check_project(
+        "require-final-text",
+        "[tool.gawain]\nrequire-final = \"no\"\n",
+        "PORT = 8080\n",
+        &[],
+    );
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("pyproject.toml"), "stderr was: {stderr}");
 }

@@ -37,13 +37,14 @@ Exit codes:
 
 ## Configuration
 
-Set `exclude`, `mode` and `checker` in `pyproject.toml`:
+Set `exclude`, `mode`, `checker` and `require-final` in `pyproject.toml`:
 
 ```toml
 [tool.gawain]
 exclude = ["tests/fixtures"]
 mode = "obvious"
 checker = "ty"
+require-final = true
 ```
 
 The paths are relative to the working directory. `exclude` applies to paths found by walking a directory.
@@ -54,6 +55,9 @@ A path named on the command line, file or directory, is always checked. So `gawa
 
 `checker` is `ty` (the default) or `pyrefly`, see [Choosing the type checker](#choosing-the-type-checker).
 `--checker` on the command line overrides it.
+
+`require-final` is `true` (the default) or `false`. When it is `false`, an UPPER_CASE name does not need `Final`, see
+[Constants without Final](rules.md#constants-without-final). It has no command line option.
 
 `[tool.gawain]` accepts only the keys above. Any other key, such as `exlcude`, is a usage error (exit 2), so
 a misspelt setting cannot pass silently.

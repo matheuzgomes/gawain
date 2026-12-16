@@ -5,7 +5,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use gawain::config::Mode;
+use gawain::config::{Mode, Rules};
+use gawain::diagnostics::Code;
 use gawain::presence::check_source;
 
 const NAMES: [&str; 2] = ["PORT", "port"];
@@ -100,8 +101,8 @@ fn source(statement: &str, scope: Scope) -> String {
     format!("from typing import Final\n\n\n{body}\n")
 }
 
-fn reported(statement: &str, scope: Scope, mode: Mode) -> String {
-    let codes: Vec<&str> = check_source(Path::new("case.py"), &source(statement, scope), mode)
+fn reported(statement: &str, scope: Scope, rules: impl Into<Rules>) -> String {
+    let codes: Vec<&str> = check_source(Path::new("case.py"), &source(statement, scope), rules)
         .iter()
         .map(|diagnostic| diagnostic.code.as_str())
         .collect();
@@ -155,4 +156,83 @@ fn every_statement_gets_the_documented_code_in_every_scope_and_mode() {
         }
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+fn without_require_final(mode: Mode) -> Rules {
+    Rules {
+        mode,
+        require_final: false,
+    }
+}
+
+#[test]
+fn without_require_final_a_port_is_judged_like_a_port_in_every_scope_and_mode() {
+    let mut compared = 0;
+    let mut wrong = Vec::new();
+    for (statement, _) in EXPECTED {
+        let Some(lower) = statement.strip_prefix("PORT") else {
+            continue;
+        };
+        let lower = format!("port{lower}");
+        for scope in SCOPES {
+            for mode in MODES {
+                let rules = without_require_final(mode);
+                let upper_codes = reported(statement, scope, rules);
+                let lower_codes = reported(&lower, scope, rules);
+                compared += 1;
+                if upper_codes != lower_codes {
+                    wrong.push(format!(
+                        "{statement:<28} {scope:?} {mode:?}: got {upper_codes}, as {lower:<24} got {lower_codes}"
+                    ));
+                }
+            }
+        }
+    }
+    assert_eq!(compared, 48);
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn without_require_final_an_obvious_module_port_passes() {
+    let rules = without_require_final(Mode::Obvious);
+    assert_eq!(reported("PORT = 8080", Scope::Module, rules), "pass");
+    assert_eq!(reported("PORT: int = 8080", Scope::Module, rules), "pass");
+    assert_eq!(
+        reported("PORT: Final = load()", Scope::Module, rules),
+        "GW011"
+    );
+}
+
+#[test]
+fn without_require_final_a_rebound_module_port_is_one_gw001_naming_the_rebinding() {
+    let diagnostics = check_source(
+        Path::new("case.py"),
+        "PORT = 8080\nPORT = 9090\n",
+        without_require_final(Mode::Obvious),
+    );
+    let found: Vec<(Code, &str)> = diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.code, diagnostic.message.as_str()))
+        .collect();
+    assert_eq!(found.len(), 1, "found {found:?}");
+    assert_eq!(found[0].0, Code::GW001);
+    assert!(found[0].1.contains("line 2"), "message was: {}", found[0].1);
+}
+
+#[test]
+fn without_require_final_an_inherited_class_constant_rebound_by_a_method_passes() {
+    let diagnostics = check_source(
+        Path::new("case.py"),
+        "class Base:\n    LIMIT = 3\n\n\nclass Child(Base):\n    def set(self) -> None:\n        self.LIMIT = 4\n",
+        without_require_final(Mode::Obvious),
+    );
+    assert!(diagnostics.is_empty(), "found {diagnostics:?}");
+}
+
+#[test]
+fn without_require_final_a_gw010_suppression_silences_nothing() {
+    let statement = "PORT: int = 8080  # gawain: ignore[GW010]";
+    assert_eq!(reported(statement, Scope::Module, Mode::Obvious), "pass");
+    let rules = without_require_final(Mode::Obvious);
+    assert_eq!(reported(statement, Scope::Module, rules), "GW901");
 }

@@ -19,7 +19,7 @@ use super::scopes::{
     Candidate, ClassScope, Closed, Escape, Receiver, ScopeKind, ScopeStack, Settled,
 };
 use super::{line_col, sequence_elements};
-use crate::config::Mode;
+use crate::config::{Mode, Rules};
 use crate::diagnostics::{Code, Diagnostic};
 
 /// Callees whose call declares a type, so `T = TypeVar("T")` is never reported. The attribute form,
@@ -51,13 +51,13 @@ pub fn check_module(
     module: &ModModule,
     code: &SourceCode,
     index: &ClassIndex,
-    mode: Mode,
+    rules: Rules,
 ) -> ModuleJudgement {
     let mut checker = Checker {
         path,
         index,
         code,
-        mode,
+        rules,
         scopes: ScopeStack::default(),
         diagnostics: Vec::new(),
         exempt: Vec::new(),
@@ -94,7 +94,7 @@ struct Checker<'a> {
     path: &'a Path,
     index: &'a ClassIndex,
     code: &'a SourceCode<'a, 'a>,
-    mode: Mode,
+    rules: Rules,
     scopes: ScopeStack,
     diagnostics: Vec<Diagnostic>,
     exempt: Vec<ExemptAttributes>,
@@ -297,7 +297,7 @@ impl Checker<'_> {
 
     /// Whether `value` is obvious in the mode that is run. Only obvious mode exempts anything.
     fn is_obvious_value(&self, value: &Expr) -> bool {
-        self.mode == Mode::Obvious && obvious::is_obvious(value, self.path, self.index)
+        self.rules.mode == Mode::Obvious && obvious::is_obvious(value, self.path, self.index)
     }
 
     fn bind_with_targets(&mut self, with_stmt: &StmtWith) {
@@ -363,8 +363,8 @@ impl Checker<'_> {
     }
 
     /// Judges the first binding of a plain name. An obvious value becomes a candidate, which is settled when its
-    /// scope closes. Any other value is reported now. A constant at module level is never a candidate. A constant
-    /// in a class body is one, and it is always reported when its scope closes, see `judge_settled`.
+    /// scope closes. Any other value is reported now. Under `require_final`, a constant at module level is never a
+    /// candidate. A constant in a class body is one, and it is reported when its scope closes, see `judge_settled`.
     fn judge_first_binding(&mut self, name: &ExprName, report: Report) {
         let id = name.id.as_str();
         if report == Report::Candidate && !self.is_module_constant(id) {
@@ -375,7 +375,19 @@ impl Checker<'_> {
     }
 
     fn is_module_constant(&self, name: &str) -> bool {
-        matches!(self.scopes.current_kind(), ScopeKind::Module) && is_constant_name(name)
+        let kind = self.scopes.current_kind();
+        matches!(kind, ScopeKind::Module) && self.is_constant_in(kind, name)
+    }
+
+    /// Whether `name` is a constant of a scope of `kind` that `Final` governs. Under `require_final` off no name is
+    /// a constant, so every name is judged as any other.
+    fn is_constant_in(&self, kind: &ScopeKind, name: &str) -> bool {
+        self.rules.require_final && is_constant_scope(kind) && is_constant_name(name)
+    }
+
+    /// Whether a name is a constant of a class body. Such a constant is reported whether or not a method rebinds it.
+    fn is_class_constant(&self, kind: &ScopeKind, name: &str) -> bool {
+        matches!(kind, ScopeKind::Class(_)) && self.is_constant_in(kind, name)
     }
 
     /// A plain name needs an annotation when it is not exempt, nothing in this scope has bound it yet,
@@ -426,14 +438,15 @@ impl Checker<'_> {
     }
 
     /// Reports a candidate that is bound again. A class-body constant is reported even when it is not, because
-    /// constants always need `Final[T]`. A candidate that is neither returns its name, because it is exempt.
+    /// a constant needs `Final[T]` unless `require_final` is off. A candidate that is neither returns its name,
+    /// because it is exempt.
     fn judge_settled(&mut self, kind: &ScopeKind, item: Settled) -> Option<String> {
         match item.rebound {
             Some(rebound) => {
                 self.report_rebound(kind, &item.candidate, rebound);
                 None
             }
-            None if is_class_constant(kind, &item.candidate.name) => {
+            None if self.is_class_constant(kind, &item.candidate.name) => {
                 let (code, message) = unannotated_message(kind, &item.candidate.name);
                 self.report(item.candidate.offset, code, message);
                 None
@@ -573,8 +586,7 @@ impl Checker<'_> {
 
     /// Whether a constant of a module or class body is annotated without `Final`. A type alias is exempt.
     fn needs_final(&self, name: &ExprName, annotation: &Expr) -> bool {
-        is_constant_scope(self.scopes.current_kind())
-            && is_constant_name(name.id.as_str())
+        self.is_constant_in(self.scopes.current_kind(), name.id.as_str())
             && !is_type_alias(annotation)
     }
 
@@ -687,11 +699,6 @@ fn is_constant_char(c: char) -> bool {
 /// ordinary variable.
 fn is_constant_scope(kind: &ScopeKind) -> bool {
     matches!(kind, ScopeKind::Module | ScopeKind::Class(_))
-}
-
-/// Whether a name is a constant of a class body. Such a constant is reported whether or not a method rebinds it.
-fn is_class_constant(kind: &ScopeKind, name: &str) -> bool {
-    matches!(kind, ScopeKind::Class(_)) && is_constant_name(name)
 }
 
 /// The code and message of a plain name that needs an annotation: GW004 in a class body, and GW001 in a module

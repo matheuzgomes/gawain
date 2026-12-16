@@ -63,7 +63,7 @@ shop.py:12:14  GW004 attribute 'items' is not declared in the body of class 'Ord
 
 In the default mode, `retries = 3` passes, because a literal has an obvious type. `PORT` is an UPPER_CASE name,
 so gawain treats it as a constant, and a constant needs `Final`. The literal still gives the type, so
-`PORT: Final = 8080` passes.
+`PORT: Final = 8080` passes. To keep constants without `Final`, set `require-final = false` in `[tool.gawain]`.
 
 When every annotation is in place, gawain runs the type checker on the same files and prints what it reports.
 The default checker is ty. Given `prices.py`:

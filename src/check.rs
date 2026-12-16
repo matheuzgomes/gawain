@@ -4,7 +4,7 @@ use std::fmt;
 
 use rayon::ThreadPoolBuildError;
 
-use crate::config::{Mode, TypeChecker};
+use crate::config::{Rules, TypeChecker};
 use crate::diagnostics::Diagnostic;
 use crate::discovery::Discovery;
 use crate::presence;
@@ -43,11 +43,11 @@ impl std::error::Error for CheckError {}
 /// `checker` is `None` when the types phase is turned off.
 pub fn run(
     found: Discovery,
-    mode: Mode,
+    rules: impl Into<Rules>,
     checker: Option<TypeChecker>,
 ) -> Result<CheckRun, CheckError> {
     let presence =
-        presence::check_files(&found.files, found.errors, mode).map_err(CheckError::Presence)?;
+        presence::check_files(&found.files, found.errors, rules).map_err(CheckError::Presence)?;
     let types = match checker {
         Some(checker) if presence.is_empty() && !found.files.is_empty() => {
             Some(types_phase::run(checker, &found.files).map_err(CheckError::Types)?)

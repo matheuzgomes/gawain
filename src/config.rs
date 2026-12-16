@@ -36,18 +36,48 @@ impl TypeChecker {
     }
 }
 
+/// What the presence phase asks of a name, from the settings and the command line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rules {
+    pub mode: Mode,
+    /// Whether a constant, an UPPER_CASE name at module or class level, needs `Final`. When it does not, it is
+    /// judged as any other name.
+    pub require_final: bool,
+}
+
+/// The rules of a mode with the default settings: constants need `Final`.
+impl From<Mode> for Rules {
+    fn from(mode: Mode) -> Self {
+        Self {
+            mode,
+            require_final: true,
+        }
+    }
+}
+
 /// Settings from the `[tool.gawain]` table of `pyproject.toml`. A key that is not a setting is an error, so
 /// a misspelt key cannot be ignored without notice.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// Path prefixes, relative to the working directory, whose files are skipped when walking directories.
-    #[serde(default)]
     pub exclude: Vec<String>,
-    #[serde(default)]
     pub mode: Mode,
-    #[serde(default)]
     pub checker: TypeChecker,
+    /// Whether a constant, an UPPER_CASE name at module or class level, needs `Final`.
+    #[serde(rename = "require-final")]
+    pub require_final: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            exclude: Vec::new(),
+            mode: Mode::default(),
+            checker: TypeChecker::default(),
+            require_final: true,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -112,7 +142,40 @@ fn read_if_present(path: &Path) -> Result<Option<String>, ConfigError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, TypeChecker};
+    use std::path::Path;
+
+    use super::{Config, Mode, TypeChecker, load_from};
+
+    #[test]
+    fn empty_settings_require_final() {
+        let config: Config = toml::from_str("").expect("empty settings are valid");
+        assert!(config.require_final);
+    }
+
+    #[test]
+    fn missing_file_requires_final() {
+        let config =
+            load_from(Path::new("no-such-dir/pyproject.toml")).expect("a missing file is valid");
+        assert!(config.require_final);
+    }
+
+    #[test]
+    fn require_final_key_turns_the_constant_rule_off_and_keeps_the_mode() {
+        let config: Config =
+            toml::from_str("require-final = false").expect("require-final is a setting");
+        assert!(!config.require_final);
+        assert_eq!(config.mode, Mode::Obvious);
+    }
+
+    #[test]
+    fn underscored_require_final_key_is_an_error() {
+        let error = toml::from_str::<Config>("require_final = false")
+            .expect_err("only the kebab-case key is a setting");
+        assert!(
+            error.to_string().contains("require_final"),
+            "error was: {error}"
+        );
+    }
 
     #[test]
     fn checker_key_selects_pyrefly() {
