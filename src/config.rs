@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
@@ -59,7 +59,7 @@ impl From<Mode> for Rules {
 }
 
 /// A code that a setting turns off.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(try_from = "String")]
 pub struct IgnoredCode(pub Code);
 
@@ -92,6 +92,8 @@ pub struct Config {
     /// Codes that are off under a path, which is a prefix as in `exclude`.
     #[serde(rename = "per-file-ignores")]
     pub per_file_ignores: BTreeMap<String, Vec<IgnoredCode>>,
+    /// The file of recorded problems, relative to the working directory. There is no default name.
+    pub baseline: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -103,6 +105,7 @@ impl Default for Config {
             require_final: true,
             ignore: Vec::new(),
             per_file_ignores: BTreeMap::new(),
+            baseline: None,
         }
     }
 }

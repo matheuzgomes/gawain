@@ -1,11 +1,13 @@
 use std::io::{self, BufWriter, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use gawain::baseline::Baseline;
 use gawain::check::{self, CheckRun};
 use gawain::config::{Mode, Rules, TypeChecker};
+use gawain::diagnostics::Diagnostic;
 use gawain::ignores::Ignores;
 use gawain::presence;
 use gawain::{config, discovery, report};
@@ -49,6 +51,10 @@ struct CheckArgs {
     /// The type checker for the types phase. Overrides `checker` in `[tool.gawain]`
     #[arg(long, value_enum)]
     checker: Option<TypeChecker>,
+
+    /// Record the annotation problems found now in the file that `baseline` names in `[tool.gawain]`
+    #[arg(long)]
+    write_baseline: bool,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -111,6 +117,7 @@ fn check(args: CheckArgs) -> Result<bool, String> {
         format,
         mode,
         checker,
+        write_baseline,
     } = args;
 
     ensure_paths_exist(&paths)?;
@@ -119,12 +126,53 @@ fn check(args: CheckArgs) -> Result<bool, String> {
         mode: mode.unwrap_or(config.mode),
         require_final: config.require_final,
     };
-    let checker = (!no_types).then(|| checker.unwrap_or(config.checker));
+    let (baseline, target) = baseline_plan(config.baseline.as_deref(), write_baseline)?;
+    let checker = (!no_types && target.is_none()).then(|| checker.unwrap_or(config.checker));
     let found = discover(&paths, &config.exclude);
     let ignores = Ignores::new(&config);
-    let run = check::run(found, rules, &ignores, checker).map_err(|error| error.to_string())?;
+    let target = target.filter(|_| !found.files.is_empty());
+    let mut run = check::run(found, rules, &ignores, &baseline, checker)
+        .map_err(|error| error.to_string())?;
+    if let Some(path) = target {
+        run.presence = record(run.presence, path)?;
+    }
     write_report(&run, format)?;
     Ok(run.passed())
+}
+
+/// The baseline that the check applies, and the file to write when the run records one. A run that records
+/// applies an empty baseline, so that it sees every problem.
+fn baseline_plan(file: Option<&Path>, write: bool) -> Result<(Baseline, Option<&Path>), String> {
+    match (file, write) {
+        (Some(path), true) => Ok((Baseline::default(), Some(path))),
+        (Some(path), false) => {
+            let baseline = Baseline::read(path).map_err(|error| format!("gawain: {error}"))?;
+            Ok((baseline, None))
+        }
+        (None, true) => {
+            Err("gawain: --write-baseline needs a file; set baseline in [tool.gawain]".to_owned())
+        }
+        (None, false) => Ok((Baseline::default(), None)),
+    }
+}
+
+/// Writes the baseline of `diagnostics` to `path` and returns the ones that cannot be recorded. When there is one, the
+/// file stays as it was, because a file that does not parse would lose its counts.
+fn record(diagnostics: Vec<Diagnostic>, path: &Path) -> Result<Vec<Diagnostic>, String> {
+    let baseline = Baseline::of(&diagnostics);
+    let left = baseline.drop_recorded(diagnostics);
+    if left.is_empty() {
+        baseline
+            .write(path)
+            .map_err(|error| format!("gawain: {error}"))?;
+        eprintln!("gawain: wrote {baseline} to {}", path.display());
+    } else {
+        eprintln!(
+            "gawain: {} was not written, because the problems reported here cannot be recorded",
+            path.display()
+        );
+    }
+    Ok(left)
 }
 
 /// When there are none, the notice goes to stderr, and the run passes unless a walk error reports a path

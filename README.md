@@ -117,6 +117,10 @@ gawain check src/ --format json    # one JSON object, for tools
 gawain exits with `0` when nothing is reported, `1` when it reports an error, and `2` on a usage error or
 when the type checker cannot run. The type checker's warnings are printed but do not fail the check.
 
+To adopt gawain in a project that already has many problems, record them in a
+[baseline](https://github.com/matheuzgomes/gawain/blob/main/docs/configuration.md#baseline). From then on, only new
+problems fail the check.
+
 ## Rules
 
 | Code  | Reports                                                                                   |

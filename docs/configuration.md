@@ -1,12 +1,13 @@
 # Configuration
 
-How gawain finds files, what it prints, its exit codes, `[tool.gawain]`, the choice of type checker and the
-pre-commit hook.
+How gawain finds files, what it prints, its exit codes, `[tool.gawain]`, the baseline, the choice of type checker
+and the pre-commit hook.
 
 ## Usage
 
 ```sh
 gawain check PATHS... [--no-types] [--format text|json] [--mode obvious|strict] [--checker ty|pyrefly]
+             [--write-baseline]
 ```
 
 - `PATHS` are Python files or directories. A directory is walked, and `.gitignore` is honoured. The walk
@@ -24,6 +25,8 @@ gawain check PATHS... [--no-types] [--format text|json] [--mode obvious|strict] 
 - `--mode` chooses the mode of the presence phase, see [Modes](rules.md#modes). It overrides `mode` in the config.
 - `--checker` chooses the type checker of the types phase, see
   [Choosing the type checker](#choosing-the-type-checker). It overrides `checker` in the config.
+- `--write-baseline` records the presence problems of the project, see [Baseline](#baseline). It skips the types
+  phase.
 
 When the paths hold no Python file, gawain prints `gawain: no Python files found in the given paths` to
 stderr and exits 0, unless a path could not be read.
@@ -33,11 +36,13 @@ Exit codes:
 - `0`: nothing reported, or the type checker reported only warnings.
 - `1`: a presence diagnostic, or an error from the type checker.
 - `2`: a usage error, an unreadable config, an unknown key in `[tool.gawain]`, an unknown mode or checker (in
-  the command line or in the config), a code that cannot be ignored, or a type checker that cannot run.
+  the command line or in the config), a code that cannot be ignored, a baseline that cannot be read or
+  written, or a type checker that cannot run.
 
 ## Configuration
 
-Set `exclude`, `mode`, `checker`, `require-final`, `ignore` and `per-file-ignores` in `pyproject.toml`:
+Set `exclude`, `mode`, `checker`, `require-final`, `ignore`, `baseline` and `per-file-ignores` in
+`pyproject.toml`:
 
 ```toml
 [tool.gawain]
@@ -46,6 +51,7 @@ mode = "obvious"
 checker = "ty"
 require-final = true
 ignore = ["GW020"]
+baseline = "gawain-baseline.json"
 
 [tool.gawain.per-file-ignores]
 "tests" = ["GW001"]
@@ -67,8 +73,45 @@ A path named on the command line, file or directory, is always checked. So `gawa
 path, see [Turning a rule off](rules.md#turning-a-rule-off). Both are empty by default and have no command line
 option.
 
+`baseline` names the file of recorded problems, see [Baseline](#baseline). There is no baseline by default.
+
 `[tool.gawain]` accepts only the keys above. Any other key, such as `exlcude`, is a usage error (exit 2), so
 a misspelt setting cannot pass silently.
+
+## Baseline
+
+A baseline records the presence problems that a project has today, so that only new ones fail the check. Use it to
+adopt gawain in a project that was never checked:
+
+1. Name the file in `pyproject.toml`:
+
+   ```toml
+   [tool.gawain]
+   baseline = "gawain-baseline.json"
+   ```
+
+2. Write the file. Give the same paths and the same mode that you check with:
+
+   ```sh
+   gawain check src/ --write-baseline
+   ```
+
+3. Commit the file.
+
+From then on, `gawain check src/` does not report the recorded problems, and the type checker runs when no other
+presence problem is left.
+
+The file holds a count for each Python file and rule, not line numbers, so code can move inside a file. When a file
+has more problems of a rule than the baseline records, gawain reports all of them, because it cannot tell which one
+is new.
+
+`--write-baseline` replaces the whole file. Run it again in these cases:
+
+- You fixed recorded problems. Until you do, the old count lets the same number of new ones pass.
+- You renamed or moved a Python file. Its problems are recorded under the old path.
+
+GW000, GW900, GW901 and the errors of the type checker are never recorded, so they always fail the check. When
+`--write-baseline` finds a GW000, GW900 or GW901, it reports them and leaves the file as it was.
 
 ## Choosing the type checker
 

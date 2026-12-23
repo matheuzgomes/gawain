@@ -4,6 +4,7 @@ use std::fmt;
 
 use rayon::ThreadPoolBuildError;
 
+use crate::baseline::Baseline;
 use crate::config::{Rules, TypeChecker};
 use crate::diagnostics::Diagnostic;
 use crate::discovery::Discovery;
@@ -46,10 +47,12 @@ pub fn run(
     found: Discovery,
     rules: impl Into<Rules>,
     ignores: &Ignores,
+    baseline: &Baseline,
     checker: Option<TypeChecker>,
 ) -> Result<CheckRun, CheckError> {
     let presence = presence::check_files(&found.files, found.errors, rules, ignores)
         .map_err(CheckError::Presence)?;
+    let presence = baseline.drop_recorded(presence);
     let types = match checker {
         Some(checker) if presence.is_empty() && !found.files.is_empty() => {
             Some(types_phase::run(checker, &found.files).map_err(CheckError::Types)?)
@@ -64,6 +67,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{CheckRun, run};
+    use crate::baseline::Baseline;
     use crate::config::{Mode, TypeChecker};
     use crate::diagnostics::Diagnostic;
     use crate::discovery::Discovery;
@@ -97,6 +101,7 @@ mod tests {
             found,
             Mode::Strict,
             &Ignores::default(),
+            &Baseline::default(),
             Some(TypeChecker::Ty),
         )
         .expect("check runs");
@@ -110,6 +115,7 @@ mod tests {
             found(Vec::new(), Vec::new()),
             Mode::Strict,
             &Ignores::default(),
+            &Baseline::default(),
             Some(TypeChecker::Ty),
         )
         .expect("check runs");
@@ -122,6 +128,7 @@ mod tests {
             found(vec![fully_annotated()], Vec::new()),
             Mode::Strict,
             &Ignores::default(),
+            &Baseline::default(),
             None,
         )
         .expect("check runs");

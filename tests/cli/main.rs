@@ -1,5 +1,6 @@
 //! End-to-end tests of the `gawain` command.
 
+mod baseline;
 mod common;
 mod config;
 mod discovery;
