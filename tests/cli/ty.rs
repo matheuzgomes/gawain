@@ -473,3 +473,76 @@ fn file_whose_name_starts_with_a_dash_is_type_checked() {
         "stdout was: {stdout}"
     );
 }
+
+/// Runs gawain with the real ty in `project`, on a file that imports `dep`, with `VIRTUAL_ENV` set to `active`. Only
+/// the environment called `installed` has `dep`.
+#[cfg(unix)]
+fn check_import_of_dep(
+    installed: &str,
+    active: &str,
+    in_pre_commit: bool,
+) -> (Option<i32>, String) {
+    let dep = format!("{installed}/lib/python3.14/site-packages/dep.py");
+    let root = temp_tree(
+        "environments",
+        &[
+            (
+                "project/app.py",
+                "from dep import size\n\ntotal: int = size\n",
+            ),
+            ("hook/pyvenv.cfg", "home = /usr/bin\nversion = 3.14.0\n"),
+            ("hook/lib/python3.14/site-packages/other.py", ""),
+            (
+                &format!("{installed}/pyvenv.cfg"),
+                "home = /usr/bin\nversion = 3.14.0\n",
+            ),
+            (&dep, "size: int = 1\n"),
+        ],
+    );
+    let mut command = gawain();
+    command
+        .current_dir(root.join("project"))
+        .env("PATH", path_with_venv())
+        .env("VIRTUAL_ENV", root.join(active))
+        .env_remove("PRE_COMMIT")
+        .args(["check", "app.py"]);
+    if in_pre_commit {
+        command.env("PRE_COMMIT", "1");
+    }
+    let output = command.output().expect("gawain runs");
+    fs::remove_dir_all(&root).expect("temp directory is removable");
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn pre_commit_hook_finds_the_packages_in_the_venv_of_the_project() {
+    let (code, stdout) = check_import_of_dep("project/.venv", "hook", true);
+
+    assert_eq!(stdout, "All checks passed (presence, types).\n");
+    assert_eq!(code, Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn pre_commit_hook_uses_the_active_environment_when_the_project_has_no_venv() {
+    let (code, stdout) = check_import_of_dep("hook", "hook", true);
+
+    assert_eq!(stdout, "All checks passed (presence, types).\n");
+    assert_eq!(code, Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn active_environment_wins_over_the_venv_of_the_project_outside_pre_commit() {
+    let (code, stdout) = check_import_of_dep("project/.venv", "hook", false);
+
+    assert!(
+        stdout.contains("app.py:1:6  ty[import-not-found]"),
+        "stdout was: {stdout}"
+    );
+    assert_eq!(code, Some(1));
+}

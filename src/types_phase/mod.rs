@@ -185,10 +185,12 @@ fn judge(
 
 /// The `--` makes each file a path, so a file whose name begins with `-` is not read as an option.
 fn spawn(exe: &Path, args: &[&str], files: &[PathBuf]) -> Result<Finished, TypesError> {
-    Command::new(exe)
-        .args(args)
-        .arg("--")
-        .args(files)
+    let mut command = Command::new(exe);
+    command.args(args).arg("--").args(files);
+    if is_hook_of_a_project_with_a_venv() {
+        command.env_remove("VIRTUAL_ENV");
+    }
+    command
         .output()
         .map(Finished::from)
         .map_err(|source| TypesError::Start {
@@ -197,8 +199,14 @@ fn spawn(exe: &Path, args: &[&str], files: &[PathBuf]) -> Result<Finished, Types
         })
 }
 
-/// The checker installed next to gawain wins over the one on `PATH`, so `pip install gawain[ty]` gets the
-/// version gawain was tested with.
+/// pre-commit runs gawain in an environment of its own and names it in `VIRTUAL_ENV`, but the packages that the code
+/// imports are in the `.venv` of the project. Without the variable, ty and pyrefly both look for that `.venv`.
+fn is_hook_of_a_project_with_a_venv() -> bool {
+    std::env::var_os("PRE_COMMIT").is_some() && Path::new(".venv/pyvenv.cfg").is_file()
+}
+
+/// The checker installed next to gawain wins over the one on `PATH`, so `pip install gawain[ty]` runs the
+/// ty it installed.
 fn find_checker(checker: TypeChecker) -> Option<PathBuf> {
     let name = executable_name(checker.name());
     let beside = std::env::current_exe()

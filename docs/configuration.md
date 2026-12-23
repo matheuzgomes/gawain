@@ -152,8 +152,9 @@ repos:
 
 It has two limits:
 
-- The type checker does not see your project's environment, so it reports every import of an installed package
-  as unresolved. If your code imports any, run the annotation checks only, with `args: [--no-types]`.
+- The type checker finds the packages your code imports only when they are installed in a `.venv` directory at
+  the root of the repository, where `uv sync` puts them. Without that directory, it reports every import of an
+  installed package as unresolved, so run the annotation checks only, with `args: [--no-types]`.
 - pre-commit builds gawain from source the first time, which needs network access. The build uses the `cargo` on
   `PATH`, which must be Rust 1.97 or newer. When there is none, it downloads a Rust toolchain.
 
