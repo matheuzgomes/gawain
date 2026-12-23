@@ -4,6 +4,7 @@ pub mod check;
 pub mod config;
 pub mod diagnostics;
 pub mod discovery;
+pub mod ignores;
 pub mod modules;
 pub mod presence;
 pub mod report;

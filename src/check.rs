@@ -7,6 +7,7 @@ use rayon::ThreadPoolBuildError;
 use crate::config::{Rules, TypeChecker};
 use crate::diagnostics::Diagnostic;
 use crate::discovery::Discovery;
+use crate::ignores::Ignores;
 use crate::presence;
 use crate::types_phase::{self, TypesError, TypesRun};
 
@@ -44,10 +45,11 @@ impl std::error::Error for CheckError {}
 pub fn run(
     found: Discovery,
     rules: impl Into<Rules>,
+    ignores: &Ignores,
     checker: Option<TypeChecker>,
 ) -> Result<CheckRun, CheckError> {
-    let presence =
-        presence::check_files(&found.files, found.errors, rules).map_err(CheckError::Presence)?;
+    let presence = presence::check_files(&found.files, found.errors, rules, ignores)
+        .map_err(CheckError::Presence)?;
     let types = match checker {
         Some(checker) if presence.is_empty() && !found.files.is_empty() => {
             Some(types_phase::run(checker, &found.files).map_err(CheckError::Types)?)
@@ -65,6 +67,7 @@ mod tests {
     use crate::config::{Mode, TypeChecker};
     use crate::diagnostics::Diagnostic;
     use crate::discovery::Discovery;
+    use crate::ignores::Ignores;
     use crate::types_phase::TypesRun;
 
     fn fully_annotated() -> PathBuf {
@@ -90,7 +93,13 @@ mod tests {
     #[test]
     fn types_phase_does_not_run_while_presence_has_a_problem() {
         let found = found(vec![fully_annotated()], vec![walk_error()]);
-        let run = run(found, Mode::Strict, Some(TypeChecker::Ty)).expect("check runs");
+        let run = run(
+            found,
+            Mode::Strict,
+            &Ignores::default(),
+            Some(TypeChecker::Ty),
+        )
+        .expect("check runs");
         assert_eq!(run.presence.len(), 1);
         assert!(run.types.is_none());
     }
@@ -100,6 +109,7 @@ mod tests {
         let run = run(
             found(Vec::new(), Vec::new()),
             Mode::Strict,
+            &Ignores::default(),
             Some(TypeChecker::Ty),
         )
         .expect("check runs");
@@ -111,6 +121,7 @@ mod tests {
         let run = run(
             found(vec![fully_annotated()], Vec::new()),
             Mode::Strict,
+            &Ignores::default(),
             None,
         )
         .expect("check runs");

@@ -315,3 +315,240 @@ fn require_final_that_is_not_a_boolean_is_a_usage_error() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("pyproject.toml"), "stderr was: {stderr}");
 }
+
+/// Runs `gawain check <args>` in a temp tree of `files`, and returns the exit code and stdout.
+fn check_tree(name: &str, files: &[(&str, &str)], args: &[&str]) -> (Option<i32>, String) {
+    let dir = temp_tree(name, files);
+    let output = gawain()
+        .current_dir(&dir)
+        .arg("check")
+        .args(args)
+        .output()
+        .expect("gawain runs");
+    fs::remove_dir_all(&dir).expect("temp directory is removable");
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+const TESTS_IGNORE_GW001: &str = "[tool.gawain.per-file-ignores]\n\"tests\" = [\"GW001\"]\n";
+
+#[test]
+fn b10_a_code_in_ignore_is_not_reported() {
+    let (code, stdout) = check_tree(
+        "ignore-any",
+        &[
+            ("pyproject.toml", "[tool.gawain]\nignore = [\"GW020\"]\n"),
+            ("case.py", "from typing import Any\n\nvalue: Any = load()\n"),
+        ],
+        &["--no-types", "."],
+    );
+
+    assert_eq!(stdout, "All checks passed (presence).\n");
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn b11_per_file_ignores_turn_a_code_off_only_under_its_path() {
+    let (code, stdout) = check_tree(
+        "per-file-scope",
+        &[
+            ("pyproject.toml", TESTS_IGNORE_GW001),
+            ("tests/a.py", "total = compute()\n"),
+            ("src/a.py", "total = compute()\n"),
+        ],
+        &["--no-types", "."],
+    );
+
+    assert_eq!(
+        stdout,
+        "[presence]\n./src/a.py:1:1  GW001 variable 'total' has no type annotation\n\n\
+         1 error (presence). Type check skipped until presence errors are fixed.\n"
+    );
+    assert_eq!(code, Some(1));
+}
+
+#[test]
+fn b12_per_file_ignores_apply_to_a_file_named_on_the_command_line() {
+    let (code, stdout) = check_tree(
+        "per-file-named",
+        &[
+            ("pyproject.toml", TESTS_IGNORE_GW001),
+            ("tests/a.py", "total = compute()\n"),
+        ],
+        &["--no-types", "tests/a.py"],
+    );
+
+    assert_eq!(stdout, "All checks passed (presence).\n");
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn per_file_ignores_do_not_reach_a_file_named_through_their_path() {
+    let (code, stdout) = check_tree(
+        "per-file-through",
+        &[
+            ("pyproject.toml", TESTS_IGNORE_GW001),
+            ("tests/a.py", "total = compute()\n"),
+            ("src/a.py", "total = compute()\n"),
+        ],
+        &["--no-types", "tests/../src/a.py"],
+    );
+
+    assert_eq!(
+        stdout,
+        "[presence]\ntests/../src/a.py:1:1  GW001 variable 'total' has no type annotation\n\n\
+         1 error (presence). Type check skipped until presence errors are fixed.\n"
+    );
+    assert_eq!(code, Some(1));
+}
+
+#[test]
+fn per_file_ignores_apply_to_a_path_that_goes_through_a_parent_directory() {
+    let (code, stdout) = check_tree(
+        "per-file-parent",
+        &[
+            ("pyproject.toml", TESTS_IGNORE_GW001),
+            ("tests/a.py", "total = compute()\n"),
+            ("src/b.py", "size: int = 1\n"),
+        ],
+        &["--no-types", "src/../tests"],
+    );
+
+    assert_eq!(stdout, "All checks passed (presence).\n");
+    assert_eq!(code, Some(0));
+}
+
+/// Checks `path` in a tree that holds `tests/a.py`, with one GW001, and `link`, which points to `target`.
+#[cfg(unix)]
+fn check_linked(name: &str, settings: &str, link: &str, target: &str, path: &str) -> String {
+    let dir = temp_tree(
+        name,
+        &[
+            ("pyproject.toml", settings),
+            ("tests/a.py", "total = compute()\n"),
+        ],
+    );
+    std::os::unix::fs::symlink(target, dir.join(link)).expect("the link is creatable");
+    let output = gawain()
+        .current_dir(&dir)
+        .args(["check", "--no-types", path])
+        .output()
+        .expect("gawain runs");
+    fs::remove_dir_all(&dir).expect("temp directory is removable");
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[cfg(unix)]
+#[test]
+fn per_file_ignores_apply_through_a_link_to_the_directory() {
+    let stdout = check_linked(
+        "per-file-link",
+        TESTS_IGNORE_GW001,
+        "alias",
+        "tests",
+        "alias/a.py",
+    );
+
+    assert_eq!(stdout, "All checks passed (presence).\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn per_file_ignores_accept_a_link_to_a_directory_as_the_path() {
+    let stdout = check_linked(
+        "per-file-link-entry",
+        "[tool.gawain.per-file-ignores]\n\"alias\" = [\"GW001\"]\n",
+        "alias",
+        "tests",
+        "tests/a.py",
+    );
+
+    assert_eq!(stdout, "All checks passed (presence).\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn per_file_ignores_judge_a_link_to_a_file_by_the_place_of_the_link() {
+    let stdout = check_linked(
+        "per-file-link-file",
+        TESTS_IGNORE_GW001,
+        "link.py",
+        "tests/a.py",
+        "link.py",
+    );
+
+    assert_eq!(
+        stdout,
+        "[presence]\nlink.py:1:1  GW001 variable 'total' has no type annotation\n\n\
+         1 error (presence). Type check skipped until presence errors are fixed.\n"
+    );
+}
+
+#[test]
+fn b13_a_suppression_of_an_ignored_code_is_reported_as_unused() {
+    let (code, stdout) = check_tree(
+        "ignore-suppressed",
+        &[
+            ("pyproject.toml", "[tool.gawain]\nignore = [\"GW020\"]\n"),
+            (
+                "case.py",
+                "from typing import Any\n\nvalue: Any = load()  # gawain: ignore[GW020]\n",
+            ),
+        ],
+        &["--no-types", "case.py"],
+    );
+
+    assert_eq!(
+        stdout,
+        "[presence]\ncase.py:3:22  GW901 unused suppression 'GW020'\n\n\
+         1 error (presence). Type check skipped until presence errors are fixed.\n"
+    );
+    assert_eq!(code, Some(1));
+}
+
+#[cfg(unix)]
+#[test]
+fn b14_the_types_phase_runs_when_every_presence_problem_is_ignored() {
+    let type_error = r#"[{"check_name":"invalid-assignment","description":"invalid-assignment: bad type","severity":"major","location":{"path":"x.py","positions":{"begin":{"line":1,"column":5},"end":{"line":1,"column":6}}}}]"#;
+    let ty = fake_ty_dir(&format!("echo '{type_error}'\nexit 1"));
+    let dir = temp_tree(
+        "ignore-types",
+        &[
+            ("pyproject.toml", "[tool.gawain]\nignore = [\"GW001\"]\n"),
+            ("case.py", "total = compute()\n"),
+        ],
+    );
+    let output = gawain()
+        .current_dir(&dir)
+        .env("PATH", path_only(&ty))
+        .args(["check", "case.py"])
+        .output()
+        .expect("gawain runs");
+    fs::remove_dir_all(&dir).expect("temp directory is removable");
+    fs::remove_dir_all(&ty).expect("temp directory is removable");
+
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "[types]\nx.py:1:5  ty[invalid-assignment] bad type\n\n1 error (types).\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn b15_an_unknown_code_in_ignore_is_a_usage_error() {
+    let output = check_project(
+        "ignore-unknown",
+        "[tool.gawain]\nignore = [\"GW999\"]\n",
+        "total: int = 1\n",
+        &[],
+    );
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("unknown code 'GW999'"),
+        "stderr was: {stderr}"
+    );
+}

@@ -1,9 +1,12 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::path::Path;
 
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
+
+use crate::diagnostics::Code;
 
 /// How the presence phase judges a first binding whose value is obvious, such as `count = 0`.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, ValueEnum)]
@@ -55,6 +58,23 @@ impl From<Mode> for Rules {
     }
 }
 
+/// A code that a setting turns off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct IgnoredCode(pub Code);
+
+impl TryFrom<String> for IgnoredCode {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        match Code::parse_silenceable(&text) {
+            Some(code) => Ok(Self(code)),
+            None if Code::parse(&text).is_some() => Err(format!("'{text}' cannot be ignored")),
+            None => Err(format!("unknown code '{text}'")),
+        }
+    }
+}
+
 /// Settings from the `[tool.gawain]` table of `pyproject.toml`. A key that is not a setting is an error, so
 /// a misspelt key cannot be ignored without notice.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -67,6 +87,11 @@ pub struct Config {
     /// Whether a constant, an UPPER_CASE name at module or class level, needs `Final`.
     #[serde(rename = "require-final")]
     pub require_final: bool,
+    /// Codes that are off in every file.
+    pub ignore: Vec<IgnoredCode>,
+    /// Codes that are off under a path, which is a prefix as in `exclude`.
+    #[serde(rename = "per-file-ignores")]
+    pub per_file_ignores: BTreeMap<String, Vec<IgnoredCode>>,
 }
 
 impl Default for Config {
@@ -76,6 +101,8 @@ impl Default for Config {
             mode: Mode::default(),
             checker: TypeChecker::default(),
             require_final: true,
+            ignore: Vec::new(),
+            per_file_ignores: BTreeMap::new(),
         }
     }
 }
@@ -194,6 +221,35 @@ mod tests {
         let error =
             toml::from_str::<Config>("checker = \"mypy\"").expect_err("mypy is not a checker");
         assert!(error.to_string().contains("mypy"), "error was: {error}");
+    }
+
+    #[test]
+    fn b7_unknown_ignored_code_is_an_error() {
+        let error =
+            toml::from_str::<Config>("ignore = [\"GW999\"]").expect_err("GW999 is not a code");
+        assert!(
+            error.to_string().contains("unknown code 'GW999'"),
+            "error was: {error}"
+        );
+    }
+
+    #[test]
+    fn b8_code_that_cannot_be_ignored_is_an_error_in_either_setting() {
+        for code in ["GW000", "GW900", "GW901"] {
+            for settings in [
+                format!("ignore = [\"{code}\"]"),
+                format!("[per-file-ignores]\n\"tests\" = [\"{code}\"]"),
+            ] {
+                let error =
+                    toml::from_str::<Config>(&settings).expect_err("the code cannot be ignored");
+                assert!(
+                    error
+                        .to_string()
+                        .contains(&format!("'{code}' cannot be ignored")),
+                    "error was: {error}"
+                );
+            }
+        }
     }
 
     #[test]

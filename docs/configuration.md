@@ -33,11 +33,11 @@ Exit codes:
 - `0`: nothing reported, or the type checker reported only warnings.
 - `1`: a presence diagnostic, or an error from the type checker.
 - `2`: a usage error, an unreadable config, an unknown key in `[tool.gawain]`, an unknown mode or checker (in
-  the command line or in the config), or a type checker that cannot run.
+  the command line or in the config), a code that cannot be ignored, or a type checker that cannot run.
 
 ## Configuration
 
-Set `exclude`, `mode`, `checker` and `require-final` in `pyproject.toml`:
+Set `exclude`, `mode`, `checker`, `require-final`, `ignore` and `per-file-ignores` in `pyproject.toml`:
 
 ```toml
 [tool.gawain]
@@ -45,6 +45,10 @@ exclude = ["tests/fixtures"]
 mode = "obvious"
 checker = "ty"
 require-final = true
+ignore = ["GW020"]
+
+[tool.gawain.per-file-ignores]
+"tests" = ["GW001"]
 ```
 
 The paths are relative to the working directory. `exclude` applies to paths found by walking a directory.
@@ -58,6 +62,10 @@ A path named on the command line, file or directory, is always checked. So `gawa
 
 `require-final` is `true` (the default) or `false`. When it is `false`, an UPPER_CASE name does not need `Final`, see
 [Constants without Final](rules.md#constants-without-final). It has no command line option.
+
+`ignore` lists the rules that are off in every file, and `per-file-ignores` lists the rules that are off under a
+path, see [Turning a rule off](rules.md#turning-a-rule-off). Both are empty by default and have no command line
+option.
 
 `[tool.gawain]` accepts only the keys above. Any other key, such as `exlcude`, is a usage error (exit 2), so
 a misspelt setting cannot pass silently.

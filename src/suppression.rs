@@ -85,7 +85,7 @@ impl Suppressions {
     }
 
     fn record_entry(&mut self, path: &Path, line: u32, col: u32, entry: &str) {
-        match suppressible(entry) {
+        match Code::parse_silenceable(entry) {
             Some(code) => self.list(path, line, col, code),
             None => self.errors.push(error(
                 path,
@@ -120,11 +120,6 @@ impl Suppressions {
             .get(&diagnostic.line)
             .is_some_and(|codes| codes.contains(&diagnostic.code))
     }
-}
-
-/// The code that a listed entry names, when a suppression may silence it. GW000, GW900 and GW901 are not.
-fn suppressible(entry: &str) -> Option<Code> {
-    Code::parse(entry).filter(|code| !matches!(code, Code::GW000 | Code::GW900 | Code::GW901))
 }
 
 fn error(path: &Path, line: u32, col: u32, message: String) -> Diagnostic {

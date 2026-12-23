@@ -6,6 +6,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use gawain::check::{self, CheckRun};
 use gawain::config::{Mode, Rules, TypeChecker};
+use gawain::ignores::Ignores;
 use gawain::presence;
 use gawain::{config, discovery, report};
 
@@ -120,7 +121,8 @@ fn check(args: CheckArgs) -> Result<bool, String> {
     };
     let checker = (!no_types).then(|| checker.unwrap_or(config.checker));
     let found = discover(&paths, &config.exclude);
-    let run = check::run(found, rules, checker).map_err(|error| error.to_string())?;
+    let ignores = Ignores::new(&config);
+    let run = check::run(found, rules, &ignores, checker).map_err(|error| error.to_string())?;
     write_report(&run, format)?;
     Ok(run.passed())
 }

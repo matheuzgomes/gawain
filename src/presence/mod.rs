@@ -21,6 +21,7 @@ use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::config::{Mode, Rules};
 use crate::diagnostics::{Code, Diagnostic};
+use crate::ignores::Ignores;
 use crate::modules::{self, ModuleScope};
 use crate::suppression;
 use any_check::TypingNames;
@@ -34,6 +35,7 @@ pub fn check_source(path: &Path, source: &str, rules: impl Into<Rules>) -> Vec<D
         vec![LoadedFile::load(path, source.to_owned())],
         Vec::new(),
         rules.into(),
+        &Ignores::default(),
     )
 }
 
@@ -44,9 +46,10 @@ fn check_one(
     file: Result<LoadedFile, Vec<Diagnostic>>,
     index: &ClassIndex,
     rules: Rules,
+    ignores: &Ignores,
 ) -> Vec<Diagnostic> {
     let mut found = match file {
-        Ok(file) => file.check(index, rules),
+        Ok(file) => file.check(index, rules, ignores),
         Err(invalid) => invalid,
     };
     found.sort();
@@ -62,13 +65,15 @@ pub const STACK_SIZE: usize = 256 * 1024 * 1024;
 ///
 /// A file that cannot be read, is not valid UTF-8, or does not parse gets its GW000 diagnostics instead. It is left
 /// out of the class index, and no other rule runs on it, but every other file is still checked. `walk_errors` are
-/// merged in unchanged.
+/// merged in unchanged. A code that `ignores` turns off in a file is not reported there, and a comment that
+/// suppresses it is reported as unused.
 ///
 /// The pool cannot be built when the operating system refuses a thread, and then no file is checked.
 pub fn check_files(
     files: &[PathBuf],
     walk_errors: Vec<Diagnostic>,
     rules: impl Into<Rules>,
+    ignores: &Ignores,
 ) -> Result<Vec<Diagnostic>, ThreadPoolBuildError> {
     let rules = rules.into();
     let pool = ThreadPoolBuilder::new().stack_size(STACK_SIZE).build()?;
@@ -77,7 +82,7 @@ pub fn check_files(
             .par_iter()
             .map(|path| LoadedFile::read(path))
             .collect();
-        check_loaded(loaded, walk_errors, rules)
+        check_loaded(loaded, walk_errors, rules, ignores)
     }))
 }
 
@@ -85,6 +90,7 @@ fn check_loaded(
     mut loaded: Vec<Result<LoadedFile, Vec<Diagnostic>>>,
     walk_errors: Vec<Diagnostic>,
     rules: Rules,
+    ignores: &Ignores,
 ) -> Vec<Diagnostic> {
     if rules.mode == Mode::Obvious {
         declare_exempt_attributes(&mut loaded, rules);
@@ -95,7 +101,7 @@ fn check_loaded(
     );
     let per_file: Vec<Vec<Diagnostic>> = loaded
         .into_par_iter()
-        .map(|file| check_one(file, &index, rules))
+        .map(|file| check_one(file, &index, rules, ignores))
         .collect();
     let mut diagnostics = walk_errors;
     diagnostics.reserve(per_file.iter().map(Vec::len).sum());
@@ -173,7 +179,7 @@ impl LoadedFile {
         })
     }
 
-    fn check(&self, index: &ClassIndex, rules: Rules) -> Vec<Diagnostic> {
+    fn check(&self, index: &ClassIndex, rules: Rules, ignores: &Ignores) -> Vec<Diagnostic> {
         self.with_tree(|parsed, code| {
             let mut diagnostics =
                 visitor::check_module(&self.path, parsed.syntax(), code, index, rules).diagnostics;
@@ -184,6 +190,7 @@ impl LoadedFile {
                 &typing,
                 code,
             ));
+            diagnostics.retain(|diagnostic| !ignores.covers(&self.path, diagnostic.code));
             let suppressions =
                 suppression::parse_suppressions(&self.path, comments(parsed, &self.source), code);
             suppression::apply(diagnostics, &suppressions)

@@ -46,6 +46,11 @@ impl Code {
     pub fn parse(text: &str) -> Option<Code> {
         Code::ALL.into_iter().find(|code| code.as_str() == text)
     }
+
+    /// The code that `text` names, when a comment or a setting may silence it. GW000, GW900 and GW901 may not be silenced.
+    pub fn parse_silenceable(text: &str) -> Option<Code> {
+        Code::parse(text).filter(|code| !matches!(code, Code::GW000 | Code::GW900 | Code::GW901))
+    }
 }
 
 /// One reported problem. Field order matters: the derived `Ord` sorts by path, then line, column and code.
@@ -82,6 +87,18 @@ mod tests {
     fn every_code_parses_back_from_its_text() {
         for code in Code::ALL {
             assert_eq!(Code::parse(code.as_str()), Some(code));
+        }
+    }
+
+    #[test]
+    fn a_checking_code_is_silenceable() {
+        assert_eq!(Code::parse_silenceable("GW001"), Some(Code::GW001));
+    }
+
+    #[test]
+    fn codes_about_the_run_itself_are_not_silenceable() {
+        for text in ["GW000", "GW900", "GW901"] {
+            assert_eq!(Code::parse_silenceable(text), None);
         }
     }
 

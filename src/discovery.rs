@@ -204,6 +204,19 @@ fn normalize(path: &Path, cwd: Option<&Path>) -> PathBuf {
         .collect()
 }
 
+/// Where `path` is on disk, so every spelling of a path gives the same answer. A link to a file stays at the place of
+/// the link, because the file is checked there.
+pub(crate) fn location(path: &Path) -> PathBuf {
+    let path = std::env::current_dir().unwrap_or_default().join(path);
+    let resolved = match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !path.is_dir() => {
+            parent.canonicalize().map(|parent| parent.join(name))
+        }
+        _ => path.canonicalize(),
+    };
+    resolved.unwrap_or(path)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io;

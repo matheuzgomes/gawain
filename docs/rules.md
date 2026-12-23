@@ -108,6 +108,28 @@ judged as before.
 
 With the setting off, a `gawain: ignore[GW010]` comment silences nothing, so it is reported as GW901.
 
+## Turning a rule off
+
+`ignore` turns rules off in every file, and `per-file-ignores` turns them off under a path:
+
+```toml
+[tool.gawain]
+ignore = ["GW020"]
+
+[tool.gawain.per-file-ignores]
+"tests" = ["GW001", "GW010"]
+"src/legacy.py" = ["GW004"]
+```
+
+Each path is a directory or a file, relative to the working directory, and wildcards have no meaning in it. When
+two paths hold the same file, the codes of both are off in it. Unlike `exclude`, the paths also apply to a file
+that you name on the command line, so the pre-commit hook follows them.
+
+The type checker runs when the rules that are on report nothing.
+
+GW000, GW900 and GW901 cannot be turned off. A `gawain: ignore` comment for a rule that is off silences nothing,
+so it is reported as GW901.
+
 ## Exemptions
 
 Presence does not report:

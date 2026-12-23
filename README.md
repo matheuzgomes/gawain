@@ -136,6 +136,16 @@ line, name the code:
 value = load()  # gawain: ignore[GW001]
 ```
 
+To turn a rule off in every file, or only under a path, name it in `pyproject.toml`:
+
+```toml
+[tool.gawain]
+ignore = ["GW020"]
+
+[tool.gawain.per-file-ignores]
+"tests" = ["GW001", "GW010"]
+```
+
 [docs/rules.md](https://github.com/matheuzgomes/gawain/blob/main/docs/rules.md) has the full rules, the exemptions and the suppression syntax.
 
 ## Modes
