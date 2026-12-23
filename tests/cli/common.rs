@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use assert_cmd::Command;
@@ -25,14 +26,17 @@ pub(crate) fn gawain() -> Command {
     Command::cargo_bin("gawain").expect("the gawain binary is built for integration tests")
 }
 
-/// A path in the system temp directory that no other test run uses, ending in `name`.
+/// A path in the system temp directory that no other test uses, ending in `name`. The count tells apart two tests
+/// that run at the same time and read the same clock value, which happens on macOS.
 pub(crate) fn unique_temp_path(name: &str) -> PathBuf {
+    static CREATED: AtomicU64 = AtomicU64::new(0);
+    let count = CREATED.fetch_add(1, Ordering::Relaxed);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("system clock is after 1970")
         .as_nanos();
     std::env::temp_dir().join(format!(
-        "gawain-cli-test-{}-{nanos}-{name}",
+        "gawain-cli-test-{}-{nanos}-{count}-{name}",
         std::process::id()
     ))
 }
@@ -93,16 +97,31 @@ pub(crate) fn fake_pyrefly_dir(body: &str) -> PathBuf {
 }
 
 /// A directory holding an executable shell script called `name` whose commands are `body`.
+///
+/// A child process writes the script, here and in `copy_gawain_into`. If this process wrote it, a test on another
+/// thread could start a program at that moment. The program would inherit the open file, and Linux refuses to run a
+/// file that is open for writing ("Text file busy").
 #[cfg(unix)]
 pub(crate) fn fake_binary_dir(name: &str, body: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = unique_temp_path(&format!("fake-{name}"));
     fs::create_dir_all(&dir).expect("temp directory is creatable");
-    let script = dir.join(name);
-    fs::write(&script, format!("#!/bin/sh\n{body}\n")).expect("temp file is writable");
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("script is executable");
+    Command::new("sh")
+        .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+        .arg(dir.join(name))
+        .write_stdin(format!("#!/bin/sh\n{body}\n"))
+        .assert()
+        .success();
     dir
+}
+
+/// Puts a copy of the gawain binary in `dir`.
+#[cfg(unix)]
+pub(crate) fn copy_gawain_into(dir: &Path) {
+    Command::new("cp")
+        .arg(env!("CARGO_BIN_EXE_gawain"))
+        .arg(dir.join("gawain"))
+        .assert()
+        .success();
 }
 
 /// A PATH that holds `dir` and the system directories, so the shell of a fake ty runs.

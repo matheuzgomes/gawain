@@ -328,7 +328,7 @@ fn ty_failing_without_diagnostics_fails_the_types_phase() {
 #[test]
 fn ty_next_to_gawain_is_used_before_path() {
     let beside = fake_ty_dir("echo '[]'");
-    fs::copy(env!("CARGO_BIN_EXE_gawain"), beside.join("gawain")).expect("gawain is copyable");
+    copy_gawain_into(&beside);
     let empty = unique_temp_path("no-ty");
     fs::create_dir_all(&empty).expect("temp directory is creatable");
     let path = temp_python_file("y: int = 1\n");

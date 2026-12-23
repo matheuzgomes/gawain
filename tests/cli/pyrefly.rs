@@ -229,7 +229,7 @@ fn pyrefly_path_is_mapped_back_to_the_absolute_file_that_was_passed() {
 #[test]
 fn pyrefly_next_to_gawain_is_used_before_path() {
     let beside = fake_pyrefly_dir(r#"echo '{"errors": []}'"#);
-    fs::copy(env!("CARGO_BIN_EXE_gawain"), beside.join("gawain")).expect("gawain is copyable");
+    copy_gawain_into(&beside);
     let empty = unique_temp_path("no-pyrefly");
     fs::create_dir_all(&empty).expect("temp directory is creatable");
     let path = temp_python_file("y: int = 1\n");
