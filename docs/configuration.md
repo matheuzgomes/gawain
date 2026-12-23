@@ -196,7 +196,7 @@ This repository is also a pre-commit hook, which installs gawain and ty 1.5.0 in
 ```yaml
 repos:
   - repo: https://github.com/matheuzgomes/gawain
-    rev: v0.4.0
+    rev: v0.5.0
     hooks:
       - id: gawain
 ```
@@ -214,7 +214,7 @@ To use pyrefly in this hook, replace the ty dependency and choose pyrefly in `[t
 ```yaml
 repos:
   - repo: https://github.com/matheuzgomes/gawain
-    rev: v0.4.0
+    rev: v0.5.0
     hooks:
       - id: gawain
         additional_dependencies: ["pyrefly==1.5.3"]
@@ -226,7 +226,7 @@ leave files out of the hook, use pre-commit's own `exclude:` option:
 ```yaml
 repos:
   - repo: https://github.com/matheuzgomes/gawain
-    rev: v0.4.0
+    rev: v0.5.0
     hooks:
       - id: gawain
         exclude: ^tests/fixtures/
