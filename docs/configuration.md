@@ -112,6 +112,32 @@ How gawain runs each one:
 
 ## pre-commit
 
+Add gawain to the development dependencies of your project (`uv add --dev "gawain[ty]"`), then run it from a
+local hook:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: gawain
+        name: gawain
+        entry: uv run gawain check src
+        language: system
+        types: [python]
+        pass_filenames: false
+```
+
+The hook runs the gawain of your project, at the version in your lock file. PyPI has prebuilt wheels for Linux,
+macOS and Windows x64, so nothing is compiled there. The type checker runs in the project's environment, so it
+finds the packages your code imports.
+
+`pass_filenames: false` makes every run check the whole of `src`, as `gawain check src` does in a terminal, so
+`exclude` in `[tool.gawain]` applies. The hook runs when a commit has a Python file.
+
+### Without a dependency in the project
+
+This repository is also a pre-commit hook, which installs gawain and ty 0.0.100 in an environment of its own:
+
 ```yaml
 repos:
   - repo: https://github.com/matheuzgomes/gawain
@@ -120,9 +146,14 @@ repos:
       - id: gawain
 ```
 
-The hook uses `language: python`, so pre-commit installs gawain from this repository's source and builds it.
-That needs a Rust toolchain (1.97 or newer) and network access. The hook installs ty 0.0.100 with it. To use
-pyrefly in the hook, replace that dependency and choose pyrefly in `[tool.gawain]`:
+It has two limits:
+
+- The type checker does not see your project's environment, so it reports every import of an installed package
+  as unresolved. If your code imports any, run the annotation checks only, with `args: [--no-types]`.
+- pre-commit builds gawain from source the first time, which needs network access. The build uses the `cargo` on
+  `PATH`, which must be Rust 1.97 or newer. When there is none, it downloads a Rust toolchain.
+
+To use pyrefly in this hook, replace the ty dependency and choose pyrefly in `[tool.gawain]`:
 
 ```yaml
 repos:
@@ -145,8 +176,8 @@ repos:
         exclude: ^tests/fixtures/
 ```
 
-The hook runs serially, and pre-commit may split a long list of files into several runs. Class resolution
+This hook runs serially, and pre-commit may split a long list of files into several runs. Class resolution
 across files sees only the files of one run. A class whose base is defined in a file of another run is
 treated as having an external base: attributes set through `self` are then not checked, and an Enum
-subclass of such a base may have its plain members reported. To see every cross-file case, run
-`gawain check` on the whole tree in one run, for example in CI.
+subclass of such a base may have its plain members reported. To see every cross-file case, use the local hook
+above, or run `gawain check` on the whole tree in one run, for example in CI.

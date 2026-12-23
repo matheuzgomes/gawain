@@ -157,16 +157,29 @@ mode = "strict"
 
 ## pre-commit
 
-```yaml
-repos:
-  - repo: https://github.com/matheuzgomes/gawain
-    rev: v0.4.0
-    hooks:
-      - id: gawain
+Add gawain to the development dependencies of your project:
+
+```sh
+uv add --dev "gawain[ty]"
 ```
 
-pre-commit installs the hook from this repository's source, so building it needs Rust 1.97 or newer.
-[docs/configuration.md](https://github.com/matheuzgomes/gawain/blob/main/docs/configuration.md) covers `[tool.gawain]`, paths and the hook in detail.
+Then run it from a local hook in `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: gawain
+        name: gawain
+        entry: uv run gawain check src
+        language: system
+        types: [python]
+        pass_filenames: false
+```
+
+The type checker runs in your project's environment, so it finds the packages your code imports.
+[docs/configuration.md](https://github.com/matheuzgomes/gawain/blob/main/docs/configuration.md#pre-commit) covers
+the hook in detail, and the hook that needs no dependency in your project.
 
 ## Performance
 
