@@ -24,8 +24,8 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-ty = ["ty==0.0.100"]
-pyrefly = ["pyrefly==1.4.1"]
+ty = ["ty>=1.0.0"]
+pyrefly = ["pyrefly>=1.4.1"]
 
 [project.urls]
 Repository = "https://github.com/matheuzgomes/gawain"

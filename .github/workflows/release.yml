@@ -91,7 +91,7 @@ jobs:
       - name: Install the built wheel and run it on a clean file and on a file with a missing annotation
         run: |
           uv venv --python 3.14 .venv
-          uv pip install --python .venv ty==0.0.100 pyrefly==1.4.1
+          uv pip install --python .venv ty pyrefly
           uv pip install --python .venv --no-index --find-links dist gawain
           if [ -d .venv/Scripts ]; then bin=.venv/Scripts; else bin=.venv/bin; fi
           export PATH="$PWD/$bin:$PATH"
@@ -123,7 +123,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD/dist:/dist:ro" python:3.14-alpine sh -euc '
             python -m venv /venv
-            /venv/bin/pip install --quiet ty==0.0.100 pyrefly==1.4.1
+            /venv/bin/pip install --quiet ty pyrefly
             /venv/bin/pip install --quiet --no-index --find-links /dist gawain
             export PATH="/venv/bin:$PATH"
             mkdir -p /smoke/clean /smoke/dirty

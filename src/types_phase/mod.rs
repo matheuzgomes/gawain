@@ -66,21 +66,16 @@ impl TypesError {
     }
 }
 
-fn not_found_message(checker: TypeChecker) -> &'static str {
-    match checker {
-        TypeChecker::Ty => {
-            "gawain: ty not found; install gawain[ty] (it depends on ty==0.0.100) or put ty on PATH"
-        }
-        TypeChecker::Pyrefly => {
-            "gawain: pyrefly not found; install gawain[pyrefly] (it depends on pyrefly==1.4.1) or put pyrefly on PATH"
-        }
-    }
-}
-
 impl fmt::Display for TypesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TypesError::NotFound(checker) => f.write_str(not_found_message(*checker)),
+            TypesError::NotFound(checker) => {
+                let name = checker.name();
+                write!(
+                    f,
+                    "gawain: {name} not found; install gawain[{name}] or put {name} on PATH"
+                )
+            }
             TypesError::Start { path, source } => {
                 write!(f, "gawain: cannot run {}: {source}", path.display())
             }

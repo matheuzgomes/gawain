@@ -351,12 +351,12 @@ fn unique_dir(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("gawain-docs-{}-{nanos}-{name}", std::process::id()))
 }
 
-/// The types example runs ty 0.0.100 from the project venv, as the real-ty CLI tests do.
+/// The types example runs ty from the project venv, as the real-ty CLI tests do.
 fn path_with_venv() -> std::ffi::OsString {
     let bin = Path::new(ROOT).join(".venv/bin");
     assert!(
         bin.join("ty").is_file(),
-        "no ty in {}: run `uv pip install --python .venv ty==0.0.100`",
+        "no ty in {}: run `uv pip install --python .venv ty`",
         bin.display()
     );
     let mut dirs = vec![bin];

@@ -65,11 +65,15 @@ a misspelt setting cannot pass silently.
 ## Choosing the type checker
 
 The types phase runs ty or pyrefly. ty is the default. Each checker comes with an extra of its own: `ty`
-pins ty 0.0.100 and `pyrefly` pins pyrefly 1.4.1. gawain without an extra installs neither.
+installs ty 1.0.0 or newer, and `pyrefly` installs pyrefly 1.4.1 or newer. gawain without an extra installs
+neither.
+
+A new version of a checker can report errors that the previous version did not. To choose when you upgrade, keep
+the checker in the lock file of your project, or pin it next to gawain: `pip install "gawain[ty]" "ty==1.5.0"`.
 
 To switch to pyrefly:
 
-1. Install gawain with the `pyrefly` extra, which pins pyrefly 1.4.1 and does not install ty:
+1. Install gawain with the `pyrefly` extra, which does not install ty:
 
    ```sh
    uv tool install "gawain[pyrefly]"
@@ -136,7 +140,7 @@ finds the packages your code imports.
 
 ### Without a dependency in the project
 
-This repository is also a pre-commit hook, which installs gawain and ty 0.0.100 in an environment of its own:
+This repository is also a pre-commit hook, which installs gawain and ty 1.5.0 in an environment of its own:
 
 ```yaml
 repos:
@@ -161,7 +165,7 @@ repos:
     rev: v0.4.0
     hooks:
       - id: gawain
-        additional_dependencies: ["pyrefly==1.4.1"]
+        additional_dependencies: ["pyrefly==1.5.3"]
 ```
 
 pre-commit passes the staged file names to gawain, so `exclude` in `[tool.gawain]` does not apply there. To

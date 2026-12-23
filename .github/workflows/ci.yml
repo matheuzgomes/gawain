@@ -33,10 +33,11 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      # The oldest versions the extras accept. checkers.yml runs the tests with the newest ones.
       - name: Install ty and pyrefly into .venv
         run: |
           uv venv --python 3.14 .venv
-          uv pip install --python .venv ty==0.0.100 pyrefly==1.4.1
+          uv pip install --python .venv --resolution lowest-direct -r pyproject.toml --extra ty --extra pyrefly
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --no-fail-fast
@@ -57,7 +58,8 @@ jobs:
       - name: gawain checks its own Python code
         run: |
           uv venv --python 3.14 .venv
-          uv pip install --python .venv ty==0.0.100 pytest
+          uv pip install --python .venv --resolution lowest-direct -r pyproject.toml --extra ty
+          uv pip install --python .venv pytest
           PATH="$PWD/.venv/bin:$PATH" target/debug/gawain check scripts tests/python
 
   windows:
@@ -77,7 +79,7 @@ jobs:
       - name: Run gawain on a clean file and on a file with a missing annotation
         run: |
           uv venv --python 3.14 .venv
-          uv pip install --python .venv ty==0.0.100 pyrefly==1.4.1
+          uv pip install --python .venv --resolution lowest-direct -r pyproject.toml --extra ty --extra pyrefly
           export PATH="$PWD/.venv/Scripts:$PATH"
           mkdir -p smoke/clean smoke/dirty
           printf 'def add(a: int, b: int) -> int:\n    return a + b\n' > smoke/clean/ok.py

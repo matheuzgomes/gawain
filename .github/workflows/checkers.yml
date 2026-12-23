@@ -1,0 +1,34 @@
+name: Newest type checkers
+
+# The ty and pyrefly extras accept any newer version. This runs the tests with the newest ones every week, so a
+# release that changes what gawain reads from a checker fails here first.
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust tests with the newest ty and pyrefly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Install ty and pyrefly into .venv
+        run: |
+          uv venv --python 3.14 .venv
+          uv pip install --python .venv -r pyproject.toml --extra ty --extra pyrefly
+          .venv/bin/ty --version
+          .venv/bin/pyrefly --version
+      - run: cargo test --no-fail-fast

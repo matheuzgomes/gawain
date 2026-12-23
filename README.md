@@ -19,10 +19,6 @@ uv tool install "gawain[ty]"
 gawain check src/
 ```
 
-> [!WARNING]
-> ty is in beta, and its diagnostics may change between versions. If that is a problem for your project, use
-> pyrefly, or `--no-types` to run the annotation checks only.
-
 ## Why
 
 I built gawain only because I hate `dict[str, Any]` and wanted to do something about it. If your answer to
@@ -77,15 +73,15 @@ def total(prices: list[int]) -> int:
 
 ```text
 [types]
-prices.py:2:12  ty[invalid-return-type] Return type does not match returned value: expected `int`, found `Literal["0"]`
+prices.py:2:12  ty[invalid-explicit-return] Return type does not match returned value: expected `int`, found `Literal["0"]`
 
 1 error (types).
 ```
 
 ## Install
 
-Install gawain with the extra of the type checker you want. ty is the default checker, and the `ty` extra pins
-it to 0.0.100:
+Install gawain with the extra of the type checker you want. ty is the default checker, and the `ty` extra
+installs ty 1.0.0 or newer:
 
 ```sh
 uv tool install "gawain[ty]"
@@ -93,7 +89,7 @@ uv tool install "gawain[ty]"
 pip install "gawain[ty]"
 ```
 
-To use pyrefly instead, install the `pyrefly` extra, which pins pyrefly 1.4.1 and does not install ty:
+To use pyrefly instead, install the `pyrefly` extra, which installs pyrefly 1.4.1 or newer, without ty:
 
 ```sh
 uv tool install "gawain[pyrefly]"

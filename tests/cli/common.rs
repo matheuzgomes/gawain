@@ -13,10 +13,10 @@ pub(crate) const FULLY_ANNOTATED: &str = concat!(
     "/tests/fixtures/fully_annotated.py"
 );
 
-pub(crate) const TY_NOT_FOUND: &str =
-    "gawain: ty not found; install gawain[ty] (it depends on ty==0.0.100) or put ty on PATH";
+pub(crate) const TY_NOT_FOUND: &str = "gawain: ty not found; install gawain[ty] or put ty on PATH";
 
-pub(crate) const PYREFLY_NOT_FOUND: &str = "gawain: pyrefly not found; install gawain[pyrefly] (it depends on pyrefly==1.4.1) or put pyrefly on PATH";
+pub(crate) const PYREFLY_NOT_FOUND: &str =
+    "gawain: pyrefly not found; install gawain[pyrefly] or put pyrefly on PATH";
 
 /// One `minor` warning as ty 0.0.100 prints it in gitlab format.
 #[cfg(unix)]
@@ -48,28 +48,28 @@ pub(crate) fn temp_python_file(contents: &str) -> PathBuf {
     path
 }
 
-/// The project venv's bin directory, where `uv pip install --python .venv ty==0.0.100` puts ty.
+/// The project venv's bin directory, where `uv pip install --python .venv ty` puts ty.
 pub(crate) fn venv_bin() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(".venv/bin")
 }
 
-/// PATH with the project venv first, so gawain finds ty 0.0.100 there before any other ty.
+/// PATH with the project venv first, so gawain finds the ty there before any other.
 pub(crate) fn path_with_venv() -> OsString {
     let bin = venv_bin();
     assert!(
         bin.join("ty").is_file(),
-        "no ty in {}: run `uv pip install --python .venv ty==0.0.100`",
+        "no ty in {}: run `uv pip install --python .venv ty`",
         bin.display()
     );
     path_with_first(bin)
 }
 
-/// PATH with the project venv first, so gawain finds pyrefly 1.4.1 there before any other pyrefly.
+/// PATH with the project venv first, so gawain finds the pyrefly there before any other.
 pub(crate) fn path_with_venv_pyrefly() -> OsString {
     let bin = venv_bin();
     assert!(
         bin.join("pyrefly").is_file(),
-        "no pyrefly in {}: run `uv pip install --python .venv pyrefly==1.4.1`",
+        "no pyrefly in {}: run `uv pip install --python .venv pyrefly`",
         bin.display()
     );
     path_with_first(bin)
