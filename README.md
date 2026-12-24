@@ -24,14 +24,22 @@ gawain check src/
 I built gawain only because I hate `dict[str, Any]` and wanted to do something about it. If your answer to
 this is "but Python already infers that" or "but my IDE infers it for me", then don't use it, little padawan.
 
+Coding agents write `dict[str, Any]` too. gawain gives them an error to fix, as
+[Coding agents](https://github.com/matheuzgomes/gawain#coding-agents) shows.
+
 ## What it reports
 
 Given `shop.py`:
 
 ```python
-PORT = 8080
+from typing import Any
+
 retries = 3
 total = compute()
+
+
+def load(path: str) -> dict[str, Any]:
+    return read_json(path)
 
 
 def send(to, body):
@@ -47,19 +55,18 @@ class Order:
 
 ```text
 [presence]
-shop.py:1:1    GW001 variable 'PORT' has no type annotation
-shop.py:3:1    GW001 variable 'total' has no type annotation
-shop.py:6:5    GW003 function 'send' has no return type annotation
-shop.py:6:10   GW002 parameter 'to' of function 'send' has no type annotation
-shop.py:6:14   GW002 parameter 'body' of function 'send' has no type annotation
-shop.py:12:14  GW004 attribute 'items' is not declared in the body of class 'Order'
+shop.py:4:1    GW001 variable 'total' has no type annotation
+shop.py:7:34   GW020 'Any' is not allowed in type annotations
+shop.py:11:5   GW003 function 'send' has no return type annotation
+shop.py:11:10  GW002 parameter 'to' of function 'send' has no type annotation
+shop.py:11:14  GW002 parameter 'body' of function 'send' has no type annotation
+shop.py:17:14  GW004 attribute 'items' is not declared in the body of class 'Order'
 
 6 errors (presence). Type check skipped until presence errors are fixed.
 ```
 
-In the default mode, `retries = 3` passes, because a literal has an obvious type. `PORT` is an UPPER_CASE name,
-so gawain treats it as a constant, and a constant needs `Final`. The literal still gives the type, so
-`PORT: Final = 8080` passes. To keep constants without `Final`, set `require-final = false` in `[tool.gawain]`.
+In the default mode, `retries = 3` passes, because a literal has an obvious type. `total` needs an annotation,
+because the call does not show what type it returns.
 
 When every annotation is in place, gawain runs the type checker on the same files and prints what it reports.
 The default checker is ty. Given `prices.py`:
@@ -163,6 +170,10 @@ constructor call (`user = User("ada")`). `strict` asks for an annotation on ever
 mode = "strict"
 ```
 
+In both modes, an UPPER_CASE name at module or class level is a constant, and a constant needs `Final`. In
+`obvious` mode the literal still gives the type, so `PORT: Final = 8080` passes. To keep constants without
+`Final`, set `require-final = false` in `[tool.gawain]`.
+
 [docs/rules.md](https://github.com/matheuzgomes/gawain/blob/main/docs/rules.md#modes) has the exact rules of each mode.
 
 ## pre-commit
@@ -190,6 +201,17 @@ repos:
 The type checker runs in your project's environment, so it finds the packages your code imports.
 [docs/configuration.md](https://github.com/matheuzgomes/gawain/blob/main/docs/configuration.md#pre-commit) covers
 the hook in detail, and the hook that needs no dependency in your project.
+
+## Coding agents
+
+In the `AGENTS.md` or `CLAUDE.md` of your project, tell the agent to run gawain:
+
+```md
+After you change a Python file, run `uv run gawain check src` and fix every error it reports.
+Do not silence an error with a `gawain: ignore` comment.
+```
+
+The pre-commit hook above then stops a commit that still has errors.
 
 ## Performance
 
